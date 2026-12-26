@@ -2,7 +2,7 @@
   "default_models": [
     {
       "provider": "deepseek",
-      "model": "deepseek-v4-flash",
+      "model": "deepseek-flash",
       "delay": 0,
       "timeout": 60
     }
@@ -10,7 +10,7 @@
   "test_models": [
     {
       "provider": "deepseek",
-      "model": "deepseek-v4-flash",
+      "model": "deepseek-flash",
       "delay": 0,
       "timeout": 60
     }
@@ -40,9 +40,8 @@
     },
     "openrouter": {
       "work": [
-        "deepseek/deepseek-v4-flash",
-        "qwen/qwen-2.5-72b-instruct",
-        "meta-llama/llama-3.3-70b-instruct"
+        "deepseek/deepseek-flash",
+        "qwen/qwen3.7-flash"
       ],
       "test": [
         "nvidia/nemotron-3-nano-30b-a3b:free",
@@ -52,8 +51,8 @@
       ]
     },
     "deepseek": {
-      "work": ["deepseek-v4-flash"],
-      "test": ["deepseek-v4-flash"]
+      "work": ["deepseek-flash"],
+      "test": ["deepseek-flash"]
     }
   },
   "image_models": {
