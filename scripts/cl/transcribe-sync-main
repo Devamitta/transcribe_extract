@@ -76,7 +76,10 @@ else
     exit 1
 fi
 
-mapfile -t commits < <(git log --reverse --format="%H" "$base..$PERSONAL_BRANCH")
+commits=()
+while read -r commit; do
+    [[ -n "$commit" ]] && commits+=("$commit")
+done < <(git log --reverse --format="%H" "$base..$PERSONAL_BRANCH")
 
 unpushed=$(git rev-list --count "$PUBLIC_REMOTE/$MASTER_BRANCH..$MASTER_BRANCH")
 if [[ ${#commits[@]} -eq 0 && "$unpushed" -eq 0 ]]; then

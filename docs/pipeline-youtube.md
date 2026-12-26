@@ -255,21 +255,6 @@ uv run python scripts/yt_video.py --lang ru|en [--folder <folder>] [--source-log
 - **Output:** `output/video/<folder>/`
 - Normal `yt_run.sh` reruns scan approved entries and create only missing videos, while skipping anything already uploaded according to YouTube history.
 
-### 3.4: Generate Cover Thumbnails (Video Mode + `--cover` only)
-Composites a text overlay (title, teacher name, AI-generated highlights) onto the base thumbnail to create a YouTube cover image.
-
-```bash
-uv run python scripts/yt_cover_gen.py --lang ru|en [--folder <folder>] [--limit N] [--dry-run] [--list-fonts]
-```
-
-- **Input:** `output/thumbnails/<folder>/` (FLUX images from 3.2)
-- **Output:** `output/covers/<folder>/`
-- Only processes entries where `**Media:** video` is set in the review file.
-- `--list-fonts` generates paginated font preview sheets (`temp/font_preview_<lang>_01.png`, …) and an index (`temp/font_list_<lang>.md`), then exits — useful for picking a font before the first run.
-- Font and overlay parameters are configurable via `.env` (`COVER_FONT_PATH`, `COVER_RU_FONT_PATH`, `COVER_GRADIENT_HEIGHT_PCT`, etc.); all have sensible defaults and the script works with no `.env` entries.
-
-The pipeline pauses after this step for visual review. Pressing `r` lists the files created in this run, asks for confirmation, deletes them, then reruns the generator. Pressing Enter continues to upload.
-
 ---
 
 ## Stage 4: Upload (YouTube & Google Drive)
