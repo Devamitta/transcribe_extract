@@ -86,8 +86,22 @@ git restore output/youtube_history.json
 This works only when the file is tracked on the current branch (`personal/reviews`). `output/` is gitignored, so the first commit of a state file needs `git add -f`. After each upload, commit the changed history files together with the review data:
 
 ```fish
-git add -u -- output/youtube_history.json output/gdrive_history.json output/thumbnail_subjects.json
+git add -u -- reviews/ output/youtube_history.json output/gdrive_history.json output/thumbnail_subjects.json
 git commit -m "uploads: update history"
+```
+
+Then push to the private remote:
+
+```fish
+git push private personal/reviews
+```
+
+With the push hook installed (`scripts/cl/pre-push`), this command runs all tests except one paid live call, then publishes the code to public `master` with `transcribe-sync-main`. If the tests or the sync fail, the push stops. Commit all changes to tracked files first. Do not push while `yt_run.sh` is running.
+
+Install the hook once per clone. Without it, the push only makes the backup: no tests run and public `master` is not updated.
+
+```fish
+ln -s ../../scripts/cl/pre-push .git/hooks/pre-push
 ```
 
 `./scripts/cl/transcribe-sync-main` never publishes `output/` or `eval/`, and stops before the push if a private path is on `master`. It refuses to start while tracked files are modified. Upload only from `personal/reviews`, and not while a sync runs: on other branches the history files are not on disk.

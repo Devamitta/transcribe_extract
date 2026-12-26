@@ -144,9 +144,9 @@ MINIMUM TAGGING EXPECTATION:
 - A nearly untagged output or a single-tag output is usually wrong unless the source is genuinely single-topic.
 
 LENGTH CHECK:
-- Your output must be at minimum 50% of input word count.
-- If below 50%, restore teaching content.
-- Only truly non-Dhamma, non-teaching, or privacy-only material justifies being below 50%.
+- Your output must be at minimum 60% of input word count.
+- If below 60%, restore teaching content.
+- Only truly non-Dhamma, non-teaching, or privacy-only material justifies being below 60%.
 - If you have produced more than 25 tagged sections with fewer than 150 words each on average, you are extracting headlines rather than exchanges. Return to the source and restore the full teaching dialogue under each tag.
 
 If a chunk contains only personal chat, scheduling, or non-teaching content, output only: NO_POINTS
