@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
+from subprocess import run as run_command
 from time import monotonic
 from typing import Any, Protocol
 
@@ -24,6 +25,8 @@ from googleapiclient.errors import HttpError
 from tools.printer import printer as pr
 
 UPLOAD_CHUNK_SIZE_BYTES = 32 * 1024 * 1024
+# Upload history is tracked only here, so other branches do not have it on disk.
+STATE_BRANCH = "personal/reviews"
 
 
 class ResumableUploadStatus(Protocol):
@@ -542,14 +545,68 @@ def find_audio_for_mp4(
     return mp3 if mp3.exists() else None
 
 
+class HistoryCorruptError(SystemExit):
+    """Stop the run when a state file is unreadable.
+
+    Subclasses SystemExit so the broad `except Exception` handlers around uploads
+    cannot swallow it and continue with an empty history.
+    """
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"State file {path} is corrupt; nothing was overwritten. "
+            f"Restore the last committed version with: git restore '{path}'"
+        )
+
+
+class HistoryMissingError(SystemExit):
+    """Stop the run when a state file is committed on STATE_BRANCH but not on disk."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"State file {path} is missing here but is committed on {STATE_BRANCH}. "
+            f"Switch to that branch, then run: git restore '{path}'"
+        )
+
+
+def _is_committed_on_state_branch(path: Path) -> bool:
+    result = run_command(
+        ["git", "cat-file", "-e", f"{STATE_BRANCH}:./{path.as_posix()}"],
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def read_json_object(path: Path) -> dict[str, Any]:
+    """Return the JSON object in path, or an empty dict when it was never created."""
+    if not path.exists():
+        if _is_committed_on_state_branch(path):
+            raise HistoryMissingError(path)
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:  # invalid JSON or invalid UTF-8
+        raise HistoryCorruptError(path) from e
+    if not isinstance(data, dict):
+        raise HistoryCorruptError(path)
+    return data
+
+
+def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+    """Write data beside path, then swap it in, so a failed write keeps the old file."""
+    temp_path = path.with_name(f".{path.name}.tmp")
+    try:
+        temp_path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        temp_path.replace(path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
 def load_history(history_path: Path) -> dict[str, dict[str, str]]:
-    if history_path.exists():
-        try:
-            return json.loads(history_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            pr.amber(f"History file {history_path} is corrupt, starting fresh.")
-            return {}
-    return {}
+    return read_json_object(history_path)
 
 
 def normalize_text(value: str) -> str:
@@ -640,33 +697,16 @@ def load_nested_history(
     language: str,
     section: str | None = None,
     legacy_path: Path | None = None,
-    _migrated: bool = False,
 ) -> dict[str, dict[str, str]]:
-    full_history: dict = {}
-    if history_path.exists():
-        try:
-            data = json.loads(history_path.read_text(encoding="utf-8"))
-            if data and isinstance(data, dict):
-                # Treat as nested if ANY key looks like a language code (2 lowercase letters).
-                # Checking only 'language in data' fails when the file already has {"en": {...}}
-                # and we load with language="ru" — it would re-wrap the whole file.
-                _known_lang_codes: frozenset[str] = frozenset({"ru", "en"})
-                is_nested = any(k in _known_lang_codes for k in data)
-                if not is_nested:
-                    full_history = {language: data}
-                    history_path.write_text(
-                        json.dumps(full_history, ensure_ascii=False, indent=2),
-                        encoding="utf-8",
-                    )
-                    pr.green(
-                        f"Migrated flat history to nested format in {history_path.name}"
-                    )
-                    _migrated = True
-                else:
-                    full_history = data
-        except json.JSONDecodeError:
-            pr.amber(f"History file {history_path} is corrupt, starting fresh.")
-            full_history = {}
+    full_history: dict = read_json_object(history_path)
+    # Treat as nested if ANY key looks like a language code (2 lowercase letters).
+    # Checking only 'language in data' fails when the file already has {"en": {...}}
+    # and we load with language="ru" — it would re-wrap the whole file.
+    _known_lang_codes: frozenset[str] = frozenset({"ru", "en"})
+    if full_history and not any(k in _known_lang_codes for k in full_history):
+        full_history = {language: full_history}
+        write_json_atomic(history_path, full_history)
+        pr.green(f"Migrated flat history to nested format in {history_path.name}")
 
     needs_migration = False
     if legacy_path and legacy_path.exists():
@@ -678,25 +718,16 @@ def load_nested_history(
 
     if needs_migration:
         assert legacy_path is not None
-        try:
-            legacy_data = json.loads(legacy_path.read_text(encoding="utf-8"))
-            if isinstance(legacy_data, dict) and legacy_data:
-                if section:
-                    if language not in full_history:
-                        full_history[language] = {}
-                    full_history[language][section] = legacy_data
-                else:
-                    full_history[language] = legacy_data
-                pr.green(f"Migrated legacy history from {legacy_path.name}")
-                _migrated = True
-        except json.JSONDecodeError:
-            pr.amber(f"Legacy history file {legacy_path} is corrupt.")
-
-    if _migrated:
-        history_path.write_text(
-            json.dumps(full_history, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        legacy_data = read_json_object(legacy_path)
+        if legacy_data:
+            if section:
+                if language not in full_history:
+                    full_history[language] = {}
+                full_history[language][section] = legacy_data
+            else:
+                full_history[language] = legacy_data
+            write_json_atomic(history_path, full_history)
+            pr.green(f"Migrated legacy history from {legacy_path.name}")
 
     if language not in full_history:
         full_history[language] = {}
@@ -715,13 +746,7 @@ def save_nested_history(
     section_data: dict[str, dict[str, str]],
     section: str | None = None,
 ) -> None:
-    full_history: dict = {}
-    if history_path.exists():
-        try:
-            full_history = json.loads(history_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            pr.amber(f"History file {history_path} is corrupt, overwriting.")
-            full_history = {}
+    full_history: dict = read_json_object(history_path)
 
     if language not in full_history:
         full_history[language] = {}
@@ -731,15 +756,11 @@ def save_nested_history(
     else:
         full_history[language] = section_data
 
-    history_path.write_text(
-        json.dumps(full_history, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    write_json_atomic(history_path, full_history)
 
 
 def save_history(history_path: Path, history: dict[str, dict[str, str]]) -> None:
-    history_path.write_text(
-        json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    write_json_atomic(history_path, history)
 
 
 def mark_uploaded(

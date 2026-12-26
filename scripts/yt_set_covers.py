@@ -12,7 +12,12 @@ from googleapiclient.http import MediaFileUpload
 
 from tools.lang import LANG_TO_FOLDER
 from tools.printer import printer as pr
-from tools.uploader_common import check_api_probe, get_google_client
+from tools.uploader_common import (
+    check_api_probe,
+    get_google_client,
+    read_json_object,
+    write_json_atomic,
+)
 
 CLIENT_SECRET = Path("client_secret.json")
 SCOPES = [
@@ -91,9 +96,7 @@ def fetch_videos_with_custom_thumbnail(youtube: Any, video_ids: list[str]) -> se
 
 
 def load_history() -> dict[str, dict[str, dict[str, str]]]:
-    if not HISTORY_PATH.exists():
-        return {}
-    return json.loads(HISTORY_PATH.read_text(encoding="utf-8"))  # type: ignore[return-value]
+    return read_json_object(HISTORY_PATH)
 
 
 def main() -> None:
@@ -190,9 +193,7 @@ def main() -> None:
             set_thumbnail_with_retry(youtube, video_id, cover_path)
             pr.yes(f"  Set: {cover_path.name}")
             lang_history[key]["thumbnail_set"] = True  # type: ignore[assignment]
-            HISTORY_PATH.write_text(
-                json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+            write_json_atomic(HISTORY_PATH, history)
             set_count += 1
         except QuotaExceededError as e:
             pr.no(

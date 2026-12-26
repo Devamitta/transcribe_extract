@@ -1,10 +1,16 @@
 """Tests shared YouTube uploader parsing and playlist helpers."""
 
+import json
+import os
 from pathlib import Path
+import subprocess
 import unicodedata
 
 from typing import Any
 
+import pytest
+
+from tools import uploader_common
 from tools.uploader_common import (
     execute_resumable_upload,
     find_path_by_normalized_name,
@@ -319,3 +325,141 @@ def test_find_path_by_normalized_name_returns_existing_decomposed_file(
     assert unicodedata.normalize("NFC", found.name) == unicodedata.normalize(
         "NFC", existing.name
     )
+
+
+CORRUPT_HISTORIES = ['{"en": {"talk.mp4": {"sta', '["not", "an", "object"]', ""]
+
+
+@pytest.mark.parametrize("content", CORRUPT_HISTORIES)
+def test_loading_corrupt_history_stops_and_keeps_the_file(
+    tmp_path: Path, content: str
+) -> None:
+    path = tmp_path / "youtube_history.json"
+    path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(uploader_common.HistoryCorruptError, match=path.name):
+        uploader_common.load_nested_history(path, "en")
+    with pytest.raises(uploader_common.HistoryCorruptError, match=path.name):
+        uploader_common.load_history(path)
+
+    assert path.read_text(encoding="utf-8") == content
+
+
+@pytest.mark.parametrize("content", CORRUPT_HISTORIES)
+def test_saving_over_corrupt_history_is_not_swallowed_by_broad_handlers(
+    tmp_path: Path, content: str
+) -> None:
+    path = tmp_path / "youtube_history.json"
+    path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(uploader_common.HistoryCorruptError):
+        try:
+            uploader_common.save_nested_history(path, "en", {})
+        except Exception:  # the upload scripts save inside such a handler
+            pass
+
+    assert path.read_text(encoding="utf-8") == content
+
+
+def test_corrupt_legacy_history_stops_the_migration(tmp_path: Path) -> None:
+    path = tmp_path / "gdrive_history.json"
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text("{broken", encoding="utf-8")
+
+    with pytest.raises(uploader_common.HistoryCorruptError, match=legacy.name):
+        uploader_common.load_nested_history(path, "en", "video", legacy)
+
+    assert not path.exists()
+
+
+def test_failed_write_keeps_the_previous_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "youtube_history.json"
+    uploader_common.save_nested_history(path, "en", {"old.mp4": {"status": "uploaded"}})
+    before = path.read_text(encoding="utf-8")
+    real_write_text = Path.write_text
+
+    def interrupted_write(self: Path, data: str, encoding: str | None = None) -> int:
+        real_write_text(self, data[: len(data) // 2], encoding=encoding)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_text", interrupted_write)
+    with pytest.raises(OSError, match="disk full"):
+        uploader_common.save_nested_history(path, "en", {})
+
+    assert path.read_text(encoding="utf-8") == before
+    assert [child.name for child in tmp_path.iterdir()] == [path.name]
+
+
+def test_missing_history_is_empty(tmp_path: Path) -> None:
+    path = tmp_path / "youtube_history.json"
+
+    assert uploader_common.load_nested_history(path, "en") == {}
+    assert uploader_common.load_history(path) == {}
+
+
+def test_saving_one_language_keeps_the_other(tmp_path: Path) -> None:
+    path = tmp_path / "youtube_history.json"
+    english = {"talk.mp4": {"status": "uploaded"}}
+    russian = {"беседа.mp4": {"status": "uploaded"}}
+    uploader_common.save_nested_history(path, "en", english)
+
+    uploader_common.save_nested_history(path, "ru", russian)
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "en": english,
+        "ru": russian,
+    }
+
+
+def test_failed_flat_history_write_keeps_the_previous_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "history.json"
+    uploader_common.save_history(path, {"old.mp4": {"status": "uploaded"}})
+    before = path.read_text(encoding="utf-8")
+
+    def refuse(self: Path, target: Path) -> Path:
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    with pytest.raises(OSError, match="interrupted"):
+        uploader_common.save_history(path, {})
+
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_history_absent_on_another_branch_stops_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in list(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args: str) -> None:
+        identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+        subprocess.run(
+            ["git", *identity, "-c", "core.hooksPath=/dev/null", *args],
+            check=True,
+            capture_output=True,
+        )
+
+    path = Path("output/youtube_history.json")
+    git("init", "-b", "master")
+    git("commit", "--allow-empty", "-m", "base")
+    git("checkout", "-b", uploader_common.STATE_BRANCH)
+    path.parent.mkdir()
+    uploader_common.save_nested_history(path, "en", {"a.mp4": {"status": "uploaded"}})
+    git("add", "-f", str(path))
+    git("commit", "-m", "track history")
+    git("checkout", "master")
+
+    with pytest.raises(uploader_common.HistoryMissingError, match=path.name):
+        uploader_common.load_nested_history(path, "en")
+    with pytest.raises(uploader_common.HistoryMissingError):
+        uploader_common.save_nested_history(path, "en", {})
+
+    assert not path.exists()
+    assert uploader_common.load_nested_history(Path("output/new.json"), "en") == {}

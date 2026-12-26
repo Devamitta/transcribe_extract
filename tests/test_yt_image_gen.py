@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from scripts import yt_image_gen
+from tools import uploader_common
 
 
 def _write_approved_review(tmp_path: Path) -> None:
@@ -236,3 +237,34 @@ def test_spare_image_matching_renames_and_skips_generation(
     assert target_path.exists()
     assert target_path.read_bytes() == b"spare image"
     assert not (thumbnail_dir / "весы на столе.jpg").exists()
+
+
+def test_corrupt_subject_log_stops_and_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_path = tmp_path / "thumbnail_subjects.json"
+    log_path.write_text('{"subjects": [', encoding="utf-8")
+    monkeypatch.setattr(yt_image_gen, "SUBJECTS_LOG_PATH", log_path)
+
+    with pytest.raises(uploader_common.HistoryCorruptError):
+        yt_image_gen._save_subject("talk.jpg", "a lamp")
+
+    assert log_path.read_text(encoding="utf-8") == '{"subjects": ['
+
+
+def test_failed_subject_write_keeps_the_previous_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_path = tmp_path / "thumbnail_subjects.json"
+    monkeypatch.setattr(yt_image_gen, "SUBJECTS_LOG_PATH", log_path)
+    yt_image_gen._save_subject("old.jpg", "a lamp")
+    before = log_path.read_text(encoding="utf-8")
+
+    def refuse(self: Path, target: Path) -> Path:
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    with pytest.raises(OSError, match="interrupted"):
+        yt_image_gen._save_subject("new.jpg", "a tree")
+
+    assert log_path.read_text(encoding="utf-8") == before

@@ -1,7 +1,6 @@
 """Generates AI thumbnail images for Dhamma talks using OpenRouter FLUX."""
 
 import argparse
-import json
 import re
 import shutil
 import unicodedata
@@ -17,6 +16,8 @@ from tools.uploader_common import (
     find_path_by_normalized_name,
     is_uploaded_in_history,
     load_nested_history,
+    read_json_object,
+    write_json_atomic,
 )
 from tools.yt_chapters_retry import LLMRetryError, retry_llm_request
 
@@ -117,16 +118,8 @@ def parse_review(review_path: Path) -> list[dict[str, str]]:
 
 def _load_subjects() -> list[dict[str, str]]:
     """Load existing thumbnail subjects from the rolling log."""
-    if not SUBJECTS_LOG_PATH.exists():
-        return []
-    try:
-        data: dict[str, object] = json.loads(
-            SUBJECTS_LOG_PATH.read_text(encoding="utf-8")
-        )
-        subjects = data.get("subjects", [])
-        return subjects if isinstance(subjects, list) else []
-    except (json.JSONDecodeError, KeyError, TypeError):
-        return []
+    subjects = read_json_object(SUBJECTS_LOG_PATH).get("subjects", [])
+    return subjects if isinstance(subjects, list) else []
 
 
 def _save_subject(file_name: str, subject: str) -> None:
@@ -134,10 +127,7 @@ def _save_subject(file_name: str, subject: str) -> None:
     subjects = _load_subjects()
     subjects = [s for s in subjects if s.get("file") != file_name]
     subjects.append({"file": file_name, "subject": subject})
-    SUBJECTS_LOG_PATH.write_text(
-        json.dumps({"subjects": subjects}, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    write_json_atomic(SUBJECTS_LOG_PATH, {"subjects": subjects})
 
 
 def _extract_subject(prompt: str) -> str:

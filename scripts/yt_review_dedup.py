@@ -2,7 +2,6 @@
 
 import argparse
 import difflib
-import json
 import re
 import unicodedata
 from collections import defaultdict
@@ -10,6 +9,7 @@ from pathlib import Path
 
 from tools.lang import LANG_TO_FOLDER
 from tools.printer import printer as pr
+from tools.uploader_common import read_json_object
 
 YT_HISTORY_PATH = Path("output/youtube_history.json")
 TITLE_SIMILARITY_THRESHOLD = 0.97
@@ -20,10 +20,7 @@ def title_similarity(t1: str, t2: str) -> float:
 
 
 def load_yt_history(lang: str) -> dict[str, dict]:
-    if not YT_HISTORY_PATH.exists():
-        return {}
-    data: dict[str, dict] = json.loads(YT_HISTORY_PATH.read_text(encoding="utf-8"))
-    return data.get(lang, {})
+    return read_json_object(YT_HISTORY_PATH).get(lang, {})
 
 
 def yt_status_label(stem: str, date_iso: str, history: dict[str, dict]) -> str:

@@ -42,6 +42,16 @@ restore_reviews_from_stash() {
 
 cd "$PROJECT_ROOT" || { echo "Error: Cannot cd to project root: $PROJECT_ROOT"; exit 1; }
 
+echo "Running: git fetch --prune $SYNC_REMOTE"
+git fetch --prune "$SYNC_REMOTE"
+
+# Stop before touching anything if the reset below would drop local commits.
+ahead="$(git rev-list --count "$SYNC_REF..HEAD")"
+if [[ "$ahead" -gt 0 ]]; then
+    printf 'ERROR: %s local commit(s) are not on %s. Nothing was changed.\n' "$ahead" "$SYNC_REF" >&2
+    exit 1
+fi
+
 STASH_BEFORE="$(current_stash_ref)"
 
 echo 'Running: git stash push --include-untracked -m "yt-ardmk reviews backup" -- reviews/'
@@ -51,9 +61,6 @@ STASH_AFTER="$(current_stash_ref)"
 if [[ "$STASH_AFTER" != "$STASH_BEFORE" ]]; then
     REVIEWS_STASH_CREATED=1
 fi
-
-echo "Running: git fetch --prune $SYNC_REMOTE"
-git fetch --prune "$SYNC_REMOTE"
 
 echo "Running: git reset --hard $SYNC_REF"
 git reset --hard "$SYNC_REF"

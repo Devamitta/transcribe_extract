@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Syncs personal/reviews commits to origin/master, stripping reviews/, kamma/, and AGENTS.md.
+# Syncs personal/reviews commits to origin/master, stripping reviews/, kamma/, AGENTS.md, eval/, and output/.
 #
 # Run from personal/reviews branch. Commits that only touch excluded paths are skipped.
 # Mixed commits land on master with excluded paths stripped.
-# Tracking: git tag 'sync-point' is updated after each successful sync.
+# Tracking: git tag 'sync-point' marks the last commit transferred to local master.
+# Commits that are on local master but not yet pushed are pushed on the next run.
 
 set -euo pipefail
 
@@ -17,7 +18,13 @@ PERSONAL_BRANCH="personal/reviews"
 MASTER_BRANCH="master"
 PUBLIC_REMOTE="${PUBLIC_REMOTE:-origin}"
 SYNC_TAG="sync-point"
-EXCLUDED_RE='^(reviews/|kamma/|AGENTS\.md)'
+EXCLUDED_RE='^(reviews/|kamma/|AGENTS\.md|eval/|output/)'
+EXCLUDED_PATHS=(reviews kamma AGENTS.md eval output)
+
+# Print non-ASCII paths unquoted; a quoted path would not match EXCLUDED_RE.
+git() {
+    command git -c core.quotepath=false "$@"
+}
 
 # Unstage all excluded-path changes from the index.
 # Files that exist in HEAD are restored; files not in HEAD are removed from the index.
@@ -36,12 +43,30 @@ strip_excluded() {
     )
 }
 
-# 1. Verify branch
+# Return to the personal branch on every exit, because tracked private files
+# (upload history) are missing from disk while master is checked out.
+return_to_personal() {
+    local status=$?
+    if [[ "$(git rev-parse --abbrev-ref HEAD)" != "$PERSONAL_BRANCH" ]]; then
+        git checkout -f "$PERSONAL_BRANCH" || status=1
+    fi
+    exit "$status"
+}
+
+# 1. Verify branch and clean tracked files
 current=$(git rev-parse --abbrev-ref HEAD)
 if [[ "$current" != "$PERSONAL_BRANCH" ]]; then
     printf "ERROR: Must be on '%s'. Currently on '%s'.\n" "$PERSONAL_BRANCH" "$current" >&2
     exit 1
 fi
+
+modified=$(git status --porcelain --untracked-files=no)
+if [[ -n "$modified" ]]; then
+    printf "ERROR: Tracked files are modified. Commit them first:\n%s\n" "$modified" >&2
+    exit 1
+fi
+
+git fetch "$PUBLIC_REMOTE"
 
 # 2. Find commits to sync (since last sync-point tag)
 if git rev-parse "$SYNC_TAG" &>/dev/null; then
@@ -53,7 +78,8 @@ fi
 
 mapfile -t commits < <(git log --reverse --format="%H" "$base..$PERSONAL_BRANCH")
 
-if [[ ${#commits[@]} -eq 0 ]]; then
+unpushed=$(git rev-list --count "$PUBLIC_REMOTE/$MASTER_BRANCH..$MASTER_BRANCH")
+if [[ ${#commits[@]} -eq 0 && "$unpushed" -eq 0 ]]; then
     printf "Already in sync — nothing to transfer.\n"
     exit 0
 fi
@@ -61,17 +87,19 @@ fi
 printf "Found %d commit(s) since last sync.\n" "${#commits[@]}"
 
 # 3. Switch to master and cherry-pick
+trap return_to_personal EXIT
 git checkout "$MASTER_BRANCH"
 
 synced=0
 skipped=0
-for sha in "${commits[@]}"; do
+for sha in ${commits[@]+"${commits[@]}"}; do
     msg=$(git log -1 --format="%s" "$sha")
 
     # Skip commits that only touch excluded paths
     non_excluded=$(git diff-tree --no-commit-id -r --name-only "$sha" \
         | grep -vE "$EXCLUDED_RE" || true)
     if [[ -z "$non_excluded" ]]; then
+        git tag -f "$SYNC_TAG" "$sha" >/dev/null
         printf "  skip  %.7s  %s\n" "$sha" "$msg"
         skipped=$((skipped + 1))
         continue
@@ -98,24 +126,34 @@ for sha in "${commits[@]}"; do
     if git diff --cached --quiet; then
         printf "  skip  %.7s  %s  (already applied)\n" "$sha" "$msg"
         git reset HEAD -- . 2>/dev/null || true
+        git tag -f "$SYNC_TAG" "$sha" >/dev/null
         skipped=$((skipped + 1))
         continue
     fi
 
     # Commit preserving original message and author
     git commit -C "$sha" --reset-author
+    git tag -f "$SYNC_TAG" "$sha" >/dev/null
     printf "  sync  %.7s  %s\n" "$sha" "$msg"
     synced=$((synced + 1))
 done
 
-# 4. Push master to GitHub
-if [[ $synced -gt 0 ]]; then
+# 4. Push master to GitHub, including commits left over from an earlier failed push
+unpushed=$(git rev-list --count "$PUBLIC_REMOTE/$MASTER_BRANCH..$MASTER_BRANCH")
+if [[ "$unpushed" -gt 0 ]]; then
+    # Last check, whatever put the commits on master. Deleting a private path is fine.
+    leaked=$(git log -m --format= --name-only --diff-filter=d \
+        "$PUBLIC_REMOTE/$MASTER_BRANCH..$MASTER_BRANCH" -- "${EXCLUDED_PATHS[@]}" | sort -u)
+    if [[ -n "$leaked" ]]; then
+        printf "ERROR: Unpushed commits on %s contain private paths. Nothing was pushed:\n%s\n" \
+            "$MASTER_BRANCH" "$leaked" >&2
+        exit 1
+    fi
     git push "$PUBLIC_REMOTE" "$MASTER_BRANCH"
 fi
 
-# 5. Update sync-point tag to current personal/reviews HEAD
+# 5. Return to the personal branch
 git checkout "$PERSONAL_BRANCH"
-git tag -f "$SYNC_TAG" HEAD
 
 printf "\nDone. Transferred %d commit(s) to %s/%s, skipped %d (excluded-path only).\n" \
     "$synced" "$PUBLIC_REMOTE" "$MASTER_BRANCH" "$skipped"

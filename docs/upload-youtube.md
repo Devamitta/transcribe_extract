@@ -73,6 +73,30 @@ If the client is deleted anyway, it stays restorable in the Cloud Console for 30
 
 ---
 
+## Upload History Protection
+
+`output/youtube_history.json` and `output/gdrive_history.json` prevent duplicate uploads. `output/thumbnail_subjects.json` keeps thumbnail subjects varied. They are written atomically: a failed write leaves the old file in place.
+
+If one of them is unreadable, the script stops with `State file ... is corrupt` and overwrites nothing. It also stops when the file is missing but is committed on `personal/reviews`, for example while another branch is checked out. A file that was never committed or created still means an empty history. Restore the last committed version, then add any later uploads again:
+
+```fish
+git restore output/youtube_history.json
+```
+
+This works only when the file is tracked on the current branch (`personal/reviews`). `output/` is gitignored, so the first commit of a state file needs `git add -f`. After each upload, commit the changed history files together with the review data, then push to the private remote:
+
+```fish
+git add -u -- output/youtube_history.json output/gdrive_history.json output/thumbnail_subjects.json
+git commit -m "uploads: update history"
+git push private personal/reviews
+```
+
+`./scripts/cl/transcribe-sync-main` never publishes `output/` or `eval/`, and stops before the push if a private path is on `master`. It refuses to start while tracked files are modified. Upload only from `personal/reviews`, and not while a sync runs: on other branches the history files are not on disk.
+
+`./scripts/cl/yt-ardmk` stops when the current branch has commits that are not on `origin/master`. On `personal/reviews`, run `./yt_run.sh` directly.
+
+---
+
 ## Files Reference
 
 | File | Purpose | Commit? |
