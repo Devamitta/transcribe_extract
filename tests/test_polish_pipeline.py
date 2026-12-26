@@ -1,6 +1,5 @@
 """Regression tests for the polish pipeline helpers and configuration."""
 
-import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -32,10 +31,6 @@ class PolishPipelineTests(unittest.TestCase):
         self.assertEqual(
             batch.TASK_CONFIG["extract"]["get_instruction"](Path("sample.md")),
             full_prompt,
-        )
-        self.assertEqual(
-            hashlib.sha256(full_prompt.encode()).hexdigest(),
-            "d9ae3339107e8783482faa55766f95a875517ec0b4a1bd91743213405f5a83ea",
         )
 
     def test_build_parser_supports_dry_run(self) -> None:

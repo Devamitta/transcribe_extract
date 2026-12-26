@@ -5,6 +5,6 @@ description: Orchestrate execution, enhance control, and improvement prompting f
 
 # /enhance
 
-Full workflow doc: `kamma/enhance/enhance.md`
+Full workflow doc: `kamma/enhance/enhance.md` (private, not in the public repo)
 
 Read the file and follow the protocol exactly.

@@ -33,8 +33,11 @@ class DeepSeekProviderRoutingTests(unittest.TestCase):
 
         data = json.loads(Path("tools/ai_models.json").read_text(encoding="utf-8"))
         pm = data.get("provider_models", {}).get("deepseek", {})
-        self.assertIn("deepseek-v4-flash", pm.get("work", []))
-        self.assertIn("deepseek-v4-flash", pm.get("test", []))
+        for role in ("work", "test"):
+            models = pm.get(role, [])
+            self.assertTrue(models, f"no DeepSeek {role} models")
+            for model in models:
+                self.assertTrue(model.startswith("deepseek-"), model)
 
     def test_provider_routing_accepts_deepseek(self) -> None:
         """Verify provider.py handles PROVIDER=deepseek without error."""

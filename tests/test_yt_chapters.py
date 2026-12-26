@@ -123,7 +123,7 @@ def test_chapters_does_not_probe_model_for_locally_skipped_transcript(
         ["[0.0] Introduction\n[2.0] Second Topic"] * 3,
     ],
 )
-def test_chapters_llm_failures_exit_nonzero_without_writing_chapters(
+def test_chapters_llm_failures_continue_without_writing_chapters(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     responses: list[str | RuntimeError],
@@ -148,10 +148,8 @@ def test_chapters_llm_failures_exit_nonzero_without_writing_chapters(
         yt_chapters, "generate_with_timeout", fake_generate_with_timeout
     )
 
-    with pytest.raises(SystemExit) as exc_info:
-        yt_chapters.main()
+    yt_chapters.main()
 
-    assert exc_info.value.code == 1
     assert calls == 3
     assert "**Chapters:**" not in review_path.read_text(encoding="utf-8")
 

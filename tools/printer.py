@@ -1,6 +1,7 @@
 """Utilities for colored console output with timing and structured TSV logging."""
 
 import logging
+import os
 from datetime import datetime
 import time
 from pathlib import Path
@@ -22,16 +23,7 @@ class TSVFormatter(logging.Formatter):
         "session",  # to group related operations
     ]
 
-    def __init__(self):
-        super().__init__()
-        self.header_written = False
-
     def format(self, record):
-        # Write header on first use
-        if not self.header_written:
-            self.header_written = True
-            return "\t".join(self.FIELDS)
-
         # Add extra fields to record
         for k, v in record.__dict__.get("extra", {}).items():
             setattr(record, k, v)
@@ -62,7 +54,12 @@ class Printer:
 
         # Set up logging if log_file provided
         self.logger = None
-        if log_file:
+        if log_file and os.environ.get("PIPELINE_LOG") != "0":
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            # Append mode: a second process starting at once must not truncate the log.
+            with log_file.open("a", encoding="utf-8") as log:
+                if log.tell() == 0:
+                    log.write("\t".join(TSVFormatter.FIELDS) + "\n")
             self.logger = logging.getLogger("dpd")
             self.logger.setLevel(logging.INFO)
 
@@ -220,4 +217,4 @@ class Printer:
 
 
 # Create singleton instance with optional log file
-printer = Printer(Path("dpd_operations.log"))
+printer = Printer(Path("log/pipeline.log"))

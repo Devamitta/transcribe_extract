@@ -6,6 +6,6 @@ trigger: /enhance-semantic-fix
 
 # /enhance-semantic-fix
 
-Full workflow doc: `kamma/enhance/enhance-semantic-fix.md`
+Full workflow doc: `kamma/enhance/enhance-semantic-fix.md` (private, not in the public repo)
 
 Read the file and follow the protocol exactly.

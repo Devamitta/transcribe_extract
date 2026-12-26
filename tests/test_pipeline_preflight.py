@@ -207,6 +207,7 @@ def test_yt_run_failed_metadata_stage_stops_before_image_generation(
         ["bash", "yt_run.sh", "--lang", "en"],
         cwd=tmp_path,
         env=env,
+        input="\n" * 20,
         capture_output=True,
         text=True,
         timeout=10,
@@ -228,6 +229,7 @@ def test_yt_run_failed_image_stage_returns_stage_status(
         ["bash", "yt_run.sh", "--lang", "en"],
         cwd=tmp_path,
         env=env,
+        input="\n" * 20,
         capture_output=True,
         text=True,
         timeout=10,
@@ -237,3 +239,21 @@ def test_yt_run_failed_image_stage_returns_stage_status(
     assert (tmp_path / "metadata").exists()
     assert not (tmp_path / "preflight").exists()
     assert (tmp_path / "image").exists()
+
+
+def test_yt_run_rejects_mistyped_flag_before_any_stage(tmp_path: Path) -> None:
+    env = _prepare_fake_runner(tmp_path)
+
+    result = subprocess.run(
+        ["bash", "yt_run.sh", "--limt", "3"],
+        cwd=tmp_path,
+        env=env,
+        input="\n" * 20,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+    assert result.returncode == 2
+    assert "Unknown option: --limt" in result.stderr
+    assert not (tmp_path / "metadata").exists()

@@ -83,5 +83,6 @@ def test_low_output_ratio_prints_warning_but_writes_output(
 
     assert exit_code == EXIT_OK
     assert output_file.read_text(encoding="utf-8") == "short"
-    assert "below 50%" in captured.out
+    floor = int(extract_dhamma.LOW_OUTPUT_RATIO_FLOOR * 100)
+    assert f"below {floor}%" in captured.out
     assert "low ratio warnings" in captured.out

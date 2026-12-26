@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Git pre-push hook: before personal/reviews goes to the private remote, run the tests and sync master.
+#
+# Install once, from the project root:
+#   ln -s ../../scripts/cl/pre-push .git/hooks/pre-push
+# Any failure stops the push. A dry run, another remote or another remote branch does nothing.
+# Every test file runs except the one paid live call.
+
+set -euo pipefail
+
+PERSONAL_BRANCH="personal/reviews"
+PRIVATE_REMOTE="private"
+PAID_TEST="tests/test_yt_ardmk.py::test_yt_ardmk_generates_real_metadata_and_upload_preview"
+
+refuse() {
+    echo "pre-push: $1" >&2
+    exit 1
+}
+
+main() {
+    # The sync pushes master to the public remote, which runs this hook again.
+    [[ "${1:-}" == "$PRIVATE_REMOTE" ]] || return 0
+
+    # Match the remote branch: the local ref can be "HEAD". An all-zero sha is a deletion.
+    local local_ref local_sha remote_ref remote_sha pushed=""
+    while read -r local_ref local_sha remote_ref remote_sha; do
+        [[ "$remote_ref" == "refs/heads/$PERSONAL_BRANCH" && ! "$local_sha" =~ ^0+$ ]] && pushed="$local_sha"
+    done
+    [[ -n "$pushed" ]] || return 0
+
+    # Git runs this hook for a dry run too, and the sync would publish for real.
+    local word
+    for word in $(ps -o args= -p "$PPID"); do
+        if [[ "$word" =~ ^(--dry-run|-[a-zA-Z]*n[a-zA-Z]*)$ ]]; then
+            echo "pre-push: dry run, no tests and no sync"
+            return 0
+        fi
+    done
+
+    # Git sets repository variables for hooks; tests that build their own repos must not inherit them.
+    # shellcheck disable=SC2046
+    unset $(git rev-parse --local-env-vars)
+    cd "$(git rev-parse --show-toplevel)"
+
+    # The sync publishes the branch tip, so test and push exactly that.
+    [[ "$(git rev-parse --abbrev-ref HEAD)" == "$PERSONAL_BRANCH" ]] || refuse "check out $PERSONAL_BRANCH first"
+    [[ "$pushed" == "$(git rev-parse HEAD)" ]] || refuse "push the tip of $PERSONAL_BRANCH, not an older commit"
+    [[ -z "$(git status --porcelain --untracked-files=no)" ]] || refuse "commit or undo the changes to tracked files first"
+
+    echo "pre-push: running tests"
+    uv run pytest tests/test_*.py --deselect "$PAID_TEST" -q
+
+    echo "pre-push: syncing master to the public remote"
+    ./scripts/cl/transcribe-sync-main
+}
+
+# Kept in a function and ended with exit: the sync switches branches while this file runs.
+main "$@"
+exit

@@ -44,7 +44,10 @@ while [[ $# -gt 0 ]]; do
     --gdrive)      GDRIVE=1;      shift ;;
     --limit)       LIMIT="$2";   shift 2 ;;
     --force)       FORCE=1;       shift ;;
-    -*) shift ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
     *)
       if [ "$DRY_RUN" -eq 1 ] && [ -z "$DRY_RUN_STUB" ]; then
         DRY_RUN_STUB="$1"

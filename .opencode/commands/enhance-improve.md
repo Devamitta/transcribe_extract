@@ -6,6 +6,6 @@ trigger: /enhance-improve
 
 # /enhance-improve
 
-Full workflow doc: `kamma/enhance/enhance-improve.md`
+Full workflow doc: `kamma/enhance/enhance-improve.md` (private, not in the public repo)
 
 Read the file and follow the protocol exactly.

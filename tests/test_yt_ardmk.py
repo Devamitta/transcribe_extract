@@ -15,13 +15,7 @@ import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-TRANSCRIPT_SOURCE = (
-    PROJECT_ROOT
-    / "output"
-    / "transcribed"
-    / "english"
-    / "2022-04-29 - Endurance and Patience in Practice - Bhikkhu Devamitta.md"
-)
+TRANSCRIPT_SOURCE = PROJECT_ROOT / "tests" / "fixtures" / "ardmk_transcript.md"
 BIO_EN = (
     "Āyasmā Ariyadhammika's bio can be found here: "
     "https://sasanarakkha.org/55114/ariyadhammika/"
@@ -435,6 +429,7 @@ def test_yt_ardmk_validates_ariyadhammika_video_dry_run_trace(
 def test_yt_ardmk_generates_real_metadata_and_upload_preview(
     tmp_path: Path,
 ) -> None:
+    """Run the real metadata stage. This makes a paid OpenRouter call."""
     _assert_yt_ardmk_command_matches_tested_command()
     project, bin_dir = _prepare_project(tmp_path)
     for fixture in (project / "input").iterdir():

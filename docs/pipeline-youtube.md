@@ -172,7 +172,7 @@ uv run python scripts/yt_chapters.py --lang ru|en [--folder <folder>] [--limit 5
 
 - **Placement Accuracy:** Transcribe with `--chunk-seconds 20` for best results.
 - **Chapter Spacing:** Enforces a minimum of 2 minutes between chapters. Talks shorter than 3 minutes are skipped entirely.
-- **LLM retries:** Empty responses, timeouts, and provider errors are retried for the same transcript up to 3 total attempts. If all attempts fail, `yt_chapters.py` exits non-zero so `yt_run.sh` stops at that file.
+- **LLM retries:** Empty responses, timeouts, and provider errors are retried for the same transcript up to 3 total attempts. If all attempts fail, `yt_chapters.py` reports the error, writes no chapters for that file and continues with the next one.
 - Direct `--source-log` runs can scope chapter generation manually. Normal `yt_run.sh` reruns scan for entries that still need chapters.
 
 ---
@@ -286,3 +286,14 @@ uv run python scripts/gdrive_upload.py --lang ru|en [--folder <folder>] [--dry-r
 Drive creates top-level `video/` and `audio/` folders under the configured language root. Video files always go under `video/`; audio files always go under `audio/`. `**Selected Playlist:**` is the only field that can add a subfolder inside those base folders. If one playlist is selected, that playlist name is used as the subfolder under both `video/` and `audio/`. If multiple playlists are selected, Drive asks which single subfolder to use. If `Selected Playlist` is blank, no extra subfolder is used.
 
 Normal `yt_run.sh --gdrive` reruns scan pending approved media and skip files already marked uploaded in Drive history. Dry-runs still use `--files-from-log` so stub traces do not fall back to backlog scanning.
+
+## Manual tools
+
+These scripts are not part of `yt_run.sh`. Run them by hand from the project root.
+
+| Script | Purpose | Command | Changes YouTube |
+|---|---|---|---|
+| `rename_thumbnails` | Rename Latin-named thumbnails in `output/thumbnails/russian` to Russian descriptions | `uv run python scripts/rename_thumbnails.py` previews; add `--commit` to rename | No |
+| `yt_set_covers` | Set thumbnails on videos that are already uploaded | `uv run python scripts/yt_set_covers.py --lang ru\|en [--limit N] [--dry-run] [--force]` | Yes, unless `--dry-run` |
+| `yt_update_timestamps` | Add chapter timestamps to descriptions that lack them | `uv run python scripts/yt_update_timestamps.py --lang ru\|en [--folder F] [--limit N] [--dry-run] [--force]` | Yes, unless `--dry-run` |
+| `yt_verify_history` | Compare upload history with the channel and report mismatches | `uv run python scripts/yt_verify_history.py --lang ru\|en`; add `--clean` to drop local history entries for deleted videos | No |
