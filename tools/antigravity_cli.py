@@ -22,7 +22,7 @@ class AntigravityCliProviderError(RuntimeError):
     """Raised when the Antigravity CLI provider cannot complete a request."""
 
 
-def get_working_key(model: str = "Gemini 4 Hydrogen (Low)") -> bool:
+def get_working_key(model: str = "gemini-4-hydrogen-low") -> bool:
     """Check whether Antigravity CLI can call the selected model."""
 
     try:

@@ -8,7 +8,7 @@ from types import ModuleType
 
 import pytest
 
-from tools.ai_manager import AIManager, AIResponse
+from tools.ai_manager import AIManager, AIResponse, _ModelEntry
 
 
 # ---------------------------------------------------------------------------
@@ -79,16 +79,35 @@ def _fake_loop_module(
     return mod, checked, generated
 
 
-def _manager_with_providers(providers: dict[str, ModuleType]) -> AIManager:
+def _manager_with_providers(
+    providers: dict[str, ModuleType],
+    default_models: list[_ModelEntry] | None = None,
+) -> AIManager:
     """Return an AIManager with pre-populated _providers (no real init)."""
     m = AIManager.__new__(AIManager)
     from tools.ai_manager import _load_models_from_json
 
-    m._default_models, m._test_models, m._provider_models = _load_models_from_json()
+    (
+        m._default_models,
+        m._test_models,
+        m._pro_models,
+        m._provider_models,
+    ) = _load_models_from_json()
+    if default_models is not None:
+        m._default_models = default_models
     m._providers = dict(providers)
     m.model_last_request = {}
     m._agy_probe_thread = None
     return m
+
+
+def _three_provider_chain() -> list[_ModelEntry]:
+    """Fallback chain exercising agy -> deepseek -> openrouter routing."""
+    return [
+        _ModelEntry("antigravity-cli", "gemini-4-hydrogen-low", 0.0, 150.0),
+        _ModelEntry("deepseek", "deepseek-flash", 0.0, 300.0),
+        _ModelEntry("openrouter", "qwen/qwen3.7-flash", 0.0, 30.0),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -99,7 +118,9 @@ def _manager_with_providers(providers: dict[str, ModuleType]) -> AIManager:
 class TestCrossProviderFallback:
     def test_primary_succeeds_returns_content(self) -> None:
         agy_mod = _fake_module("antigravity-cli", generate_result="agy-response")
-        mgr = _manager_with_providers({"antigravity-cli": agy_mod})
+        mgr = _manager_with_providers(
+            {"antigravity-cli": agy_mod}, default_models=_three_provider_chain()
+        )
 
         resp = mgr.request("prompt", "system")
 
@@ -109,7 +130,10 @@ class TestCrossProviderFallback:
     def test_primary_fails_falls_through_to_deepseek(self) -> None:
         agy_mod = _fake_module("antigravity-cli", generate_ok=False)
         ds_mod = _fake_module("deepseek", generate_result="deepseek-response")
-        mgr = _manager_with_providers({"antigravity-cli": agy_mod, "deepseek": ds_mod})
+        mgr = _manager_with_providers(
+            {"antigravity-cli": agy_mod, "deepseek": ds_mod},
+            default_models=_three_provider_chain(),
+        )
 
         resp = mgr.request("prompt", "system")
 
@@ -123,7 +147,8 @@ class TestCrossProviderFallback:
                 "antigravity-cli": _fake_module("antigravity-cli", generate_ok=False),
                 "deepseek": _fake_module("deepseek", generate_ok=False),
                 "openrouter": _fake_module("openrouter", generate_result="or-response"),
-            }
+            },
+            default_models=_three_provider_chain(),
         )
 
         resp = mgr.request("prompt", "system")
@@ -136,7 +161,8 @@ class TestCrossProviderFallback:
                 "antigravity-cli": _fake_module("antigravity-cli", generate_ok=False),
                 "deepseek": _fake_module("deepseek", generate_ok=False),
                 "openrouter": _fake_module("openrouter", generate_ok=False),
-            }
+            },
+            default_models=_three_provider_chain(),
         )
 
         resp = mgr.request("prompt", "system")
@@ -204,7 +230,7 @@ class TestProviderOverride:
         )
 
         assert resp.content == "ds-work"
-        assert "deepseek-v4-flash" in generated
+        assert "deepseek-flash" in generated
 
     def test_agy_alias_maps_to_antigravity_cli(
         self, monkeypatch: pytest.MonkeyPatch
@@ -234,12 +260,12 @@ class TestTestModeModelSelection:
         assert resp.content == "test-response"
 
     def test_work_mode_uses_default_models(self) -> None:
-        agy_mod = _fake_module("antigravity-cli", generate_result="agy-work")
-        mgr = _manager_with_providers({"antigravity-cli": agy_mod})
+        ds_mod = _fake_module("deepseek", generate_result="deepseek-work")
+        mgr = _manager_with_providers({"deepseek": ds_mod})
 
         resp = mgr.request("prompt", "system", test_mode=False)
 
-        assert resp.content == "agy-work"
+        assert resp.content == "deepseek-work"
 
 
 # ---------------------------------------------------------------------------

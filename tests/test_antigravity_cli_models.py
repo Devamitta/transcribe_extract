@@ -27,8 +27,8 @@ def _source() -> SourceMetadata:
 def test_text_output_models_are_normalized() -> None:
     raw_output = """
     \x1b[?25lFetching available models...
-    • Gemini 4 Hydrogen (Low) current
-    • Gemini 3.1 Pro (Low)
+    • Gemini Hydrogen (Low) current
+    • Gemini Hydrogen (High)
     • GPT-OSS-120b (Medium)
     """
 
@@ -36,12 +36,12 @@ def test_text_output_models_are_normalized() -> None:
 
     models = registry.display_models()
     assert [model.name for model in models] == [
-        "Gemini 4 Hydrogen (Low)",
-        "Gemini 3.1 Pro (Low)",
+        "Gemini Hydrogen (Low)",
+        "Gemini Hydrogen (High)",
         "GPT-OSS-120b (Medium)",
     ]
     assert models[0].provider == "google"
-    assert models[0].tier == "high"
+    assert models[0].tier == "low"
     assert models[0].is_default is True
     assert models[2].provider == "openai"
 
@@ -50,7 +50,7 @@ def test_table_output_models_are_normalized() -> None:
     raw_output = """
     Name                          Provider     Status
     ----------------------------  --------     -------
-    * Gemini 4 Hydrogen (Low)       Google       default
+    * Gemini Hydrogen (Low)       Google       default
       GPT-OSS-120b (Medium)  openai    available
     """
 
@@ -58,11 +58,11 @@ def test_table_output_models_are_normalized() -> None:
 
     models = registry.display_models()
     assert [model.name for model in models] == [
-        "Gemini 4 Hydrogen (Low)",
+        "Gemini Hydrogen (Low)",
         "GPT-OSS-120b (Medium)",
     ]
     assert models[0].is_default is True
-    assert models[1].tier == "thinking"
+    assert models[1].tier == "medium"
 
 
 def test_json_output_models_are_normalized() -> None:
@@ -70,8 +70,8 @@ def test_json_output_models_are_normalized() -> None:
         {
             "models": [
                 {
-                    "displayName": "Gemini 4 Hydrogen (Low)",
-                    "id": "gemini-rainsong",
+                    "displayName": "Gemini Hydrogen (Low)",
+                    "id": "gemini-4-hydrogen-low",
                     "provider": "google",
                     "tier": "high",
                     "isDefault": True,
@@ -86,14 +86,14 @@ def test_json_output_models_are_normalized() -> None:
 
     assert isinstance(models, list)
     assert models[0] == {
-        "name": "Gemini 4 Hydrogen (Low)",
-        "model_id": "gemini-rainsong",
+        "name": "Gemini Hydrogen (Low)",
+        "model_id": "gemini-4-hydrogen-low",
         "provider": "google",
         "tier": "high",
         "is_default": True,
         "raw_line": (
-            '{"displayName": "Gemini 4 Hydrogen (Low)", "id": '
-            '"gemini-rainsong", "isDefault": true, "provider": "google", '
+            '{"displayName": "Gemini Hydrogen (Low)", "id": '
+            '"gemini-4-hydrogen-low", "isDefault": true, "provider": "google", '
             '"tier": "high"}'
         ),
     }
@@ -136,7 +136,7 @@ def test_load_registry_uses_models_command_with_optional_log_file(
         return CommandResult(
             command=command,
             returncode=0,
-            stdout="Gemini 4 Hydrogen (Low)",
+            stdout="Gemini Hydrogen (Low)",
             stderr=None,
         )
 
@@ -188,7 +188,7 @@ def test_probe_model_uses_print_command_with_model_and_timeout(
 
     result = probe_model(
         Path("/usr/local/bin/agy"),
-        "Gemini 4 Hydrogen (Low)",
+        "gemini-4-hydrogen-low",
         timeout=60,
         log_file=Path("temp/agy-print.log"),
     )
@@ -200,7 +200,7 @@ def test_probe_model_uses_print_command_with_model_and_timeout(
         "--log-file",
         "temp/agy-print.log",
         "--model",
-        "Gemini 4 Hydrogen (Low)",
+        "gemini-4-hydrogen-low",
         "--print-timeout",
         "60s",
         "--print",

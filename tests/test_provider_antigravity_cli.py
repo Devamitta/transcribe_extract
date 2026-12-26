@@ -113,10 +113,7 @@ def test_antigravity_cli_provider_uses_requested_work_model_order(
     provider, checked_models, _ = load_provider(
         "antigravity-cli",
         ["script.py"],
-        {
-            ANTIGRAVITY_WORK_MODELS[0]: True,
-            ANTIGRAVITY_WORK_MODELS[1]: False,
-        },
+        {model: index == 0 for index, model in enumerate(ANTIGRAVITY_WORK_MODELS)},
         set(),
     )
 
@@ -134,17 +131,17 @@ def test_antigravity_cli_dry_run_uses_low_flash(
     provider, checked_models, _ = load_provider(
         "antigravity-cli",
         ["script.py", "--dry-run"],
-        {"Gemini 4 Hydrogen (Low)": True},
+        {"gemini-4-hydrogen-low": True},
         set(),
     )
 
     assert provider.CLI_TEST_MODE is True
-    assert provider.ANTIGRAVITY_CLI_TEST_MODELS == ["Gemini 4 Hydrogen (Low)"]
+    assert provider.ANTIGRAVITY_CLI_TEST_MODELS == ["gemini-4-hydrogen-low"]
     assert provider.get_working_key() is True
-    assert checked_models == ["Gemini 4 Hydrogen (Low)"]
+    assert checked_models == ["gemini-4-hydrogen-low"]
 
 
-def test_antigravity_cli_generation_rotates_to_next_model_on_failure(
+def test_antigravity_cli_generation_stops_after_all_models_fail(
     load_provider: Callable[
         [str, list[str], dict[str, bool], set[str]],
         tuple[ProviderModule, list[str], list[str]],
@@ -154,16 +151,13 @@ def test_antigravity_cli_generation_rotates_to_next_model_on_failure(
         "antigravity-cli",
         ["script.py"],
         {},
-        {ANTIGRAVITY_WORK_MODELS[0]},
+        set(ANTIGRAVITY_WORK_MODELS),
     )
 
-    result = provider.generate_content("content", "system")
+    with pytest.raises(Exception, match="antigravity-cli"):
+        provider.generate_content("content", "system")
 
-    assert result.endswith(f":{ANTIGRAVITY_WORK_MODELS[1]}")
-    assert generated_models == [
-        ANTIGRAVITY_WORK_MODELS[0],
-        ANTIGRAVITY_WORK_MODELS[1],
-    ]
+    assert generated_models == ANTIGRAVITY_WORK_MODELS
 
 
 def test_agy_provider_alias_uses_same_models(
@@ -175,13 +169,13 @@ def test_agy_provider_alias_uses_same_models(
     provider, checked_models, _ = load_provider(
         "agy",
         ["script.py", "-t"],
-        {"Gemini 4 Hydrogen (Low)": True},
+        {"gemini-4-hydrogen-low": True},
         set(),
     )
 
     assert provider.PROVIDER == "agy"
     assert provider.get_working_key() is True
-    assert checked_models == ["Gemini 4 Hydrogen (Low)"]
+    assert checked_models == ["gemini-4-hydrogen-low"]
 
 
 def test_antigravity_cli_generate_content_uses_print_command(
@@ -219,7 +213,7 @@ def test_antigravity_cli_generate_content_uses_print_command(
     result = antigravity_cli.generate_content(
         contents="source text",
         system_instruction="summarize",
-        model="Gemini 3.1 Pro (Low)",
+        model="gemini-4-hydrogen-low",
         max_output_tokens=123,
         temperature=0.2,
         timeout=45,
@@ -227,7 +221,7 @@ def test_antigravity_cli_generate_content_uses_print_command(
 
     assert result == "done"
     assert captured["cli_path"] == Path("/usr/local/bin/agy")
-    assert captured["model_name"] == "Gemini 3.1 Pro (Low)"
+    assert captured["model_name"] == "gemini-4-hydrogen-low"
     assert captured["timeout"] == 45
     prompt = captured["prompt"]
     assert isinstance(prompt, str)

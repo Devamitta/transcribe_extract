@@ -50,7 +50,7 @@ def configured_cli(
     monkeypatch.setattr(
         evaluate_stages,
         "active_generation_models",
-        lambda: ["Gemini 4 Hydrogen (Low)"],
+        lambda: ["gemini-4-hydrogen-low"],
     )
     return golden_root
 

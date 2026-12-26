@@ -107,7 +107,7 @@ Flags:
 
 The harness is intentionally Antigravity-only. Startup exits `1` unless
 `PROVIDER` is `agy` or `antigravity-cli`, then probes the judge model
-`Gemini 3.1 Pro (Low)`.
+`gemini-4-hydrogen-low`.
 
 ### Golden Set
 
@@ -131,7 +131,7 @@ For every excerpt the harness makes two LLM calls:
    (`tools.provider.generate_with_timeout`) and the same prompt assembly used by
    the pipeline.
 2. Judge with `tools.antigravity_cli.generate_content`, model
-   `Gemini 3.1 Pro (Low)`, temperature `0.0`, strict JSON response.
+   `gemini-4-hydrogen-low`, temperature `0.0`, strict JSON response.
 
 Rubrics:
 
