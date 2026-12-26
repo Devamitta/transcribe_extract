@@ -18,7 +18,7 @@
   "pro_models": [
     {
       "provider": "antigravity-cli",
-      "model": "Gemini 3.8 Flash (High)",
+      "model": "Gemini 4 Hydrogen (High)",
       "delay": 0,
       "timeout": 150
     },
@@ -35,8 +35,8 @@
       "test": ["gemini-3.1-flash-lite-preview"]
     },
     "antigravity-cli": {
-      "work": ["Gemini 3.8 Flash (Low)"],
-      "test": ["Gemini 3.8 Flash (Low)"]
+      "work": ["Gemini 4 Hydrogen (Low)"],
+      "test": ["Gemini 4 Hydrogen (Low)"]
     },
     "openrouter": {
       "work": [

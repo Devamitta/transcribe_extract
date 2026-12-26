@@ -134,14 +134,14 @@ def test_antigravity_cli_dry_run_uses_low_flash(
     provider, checked_models, _ = load_provider(
         "antigravity-cli",
         ["script.py", "--dry-run"],
-        {"Gemini 3.8 Flash (Low)": True},
+        {"Gemini 4 Hydrogen (Low)": True},
         set(),
     )
 
     assert provider.CLI_TEST_MODE is True
-    assert provider.ANTIGRAVITY_CLI_TEST_MODELS == ["Gemini 3.8 Flash (Low)"]
+    assert provider.ANTIGRAVITY_CLI_TEST_MODELS == ["Gemini 4 Hydrogen (Low)"]
     assert provider.get_working_key() is True
-    assert checked_models == ["Gemini 3.8 Flash (Low)"]
+    assert checked_models == ["Gemini 4 Hydrogen (Low)"]
 
 
 def test_antigravity_cli_generation_rotates_to_next_model_on_failure(
@@ -175,13 +175,13 @@ def test_agy_provider_alias_uses_same_models(
     provider, checked_models, _ = load_provider(
         "agy",
         ["script.py", "-t"],
-        {"Gemini 3.8 Flash (Low)": True},
+        {"Gemini 4 Hydrogen (Low)": True},
         set(),
     )
 
     assert provider.PROVIDER == "agy"
     assert provider.get_working_key() is True
-    assert checked_models == ["Gemini 3.8 Flash (Low)"]
+    assert checked_models == ["Gemini 4 Hydrogen (Low)"]
 
 
 def test_antigravity_cli_generate_content_uses_print_command(
