@@ -83,12 +83,11 @@ If one of them is unreadable, the script stops with `State file ... is corrupt` 
 git restore output/youtube_history.json
 ```
 
-This works only when the file is tracked on the current branch (`personal/reviews`). `output/` is gitignored, so the first commit of a state file needs `git add -f`. After each upload, commit the changed history files together with the review data, then push to the private remote:
+This works only when the file is tracked on the current branch (`personal/reviews`). `output/` is gitignored, so the first commit of a state file needs `git add -f`. After each upload, commit the changed history files together with the review data:
 
 ```fish
 git add -u -- output/youtube_history.json output/gdrive_history.json output/thumbnail_subjects.json
 git commit -m "uploads: update history"
-git push private personal/reviews
 ```
 
 `./scripts/cl/transcribe-sync-main` never publishes `output/` or `eval/`, and stops before the push if a private path is on `master`. It refuses to start while tracked files are modified. Upload only from `personal/reviews`, and not while a sync runs: on other branches the history files are not on disk.
