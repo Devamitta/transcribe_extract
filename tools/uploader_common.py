@@ -7,13 +7,15 @@ import ssl
 import time as time_module
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from enum import StrEnum
 from pathlib import Path
 from time import monotonic
 from typing import Any, Protocol
 
 from google.auth.transport.requests import Request
-from google.auth.exceptions import RefreshError
+from google.auth.exceptions import RefreshError, TransportError
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
@@ -165,6 +167,29 @@ def format_file_size(size_bytes: int) -> str:
     return f"{size:.0f} GB"
 
 
+def load_pickled_credentials(token_path: Path) -> Credentials:
+    """Load a pickled `Credentials` object from disk.
+
+    Token files keep their historical `.json` suffix but hold a pickle of the
+    `google.oauth2.credentials.Credentials` instance (google-auth-oauthlib flow
+    output), so they cannot be parsed as JSON.
+    """
+    with token_path.open("rb") as f:
+        creds = pickle.load(f)
+    if not isinstance(creds, Credentials):
+        raise TypeError(
+            f"{token_path.name} does not contain OAuth2 credentials "
+            f"(found {type(creds).__name__})"
+        )
+    return creds
+
+
+def save_pickled_credentials(token_path: Path, creds: Credentials) -> None:
+    """Persist a `Credentials` object so later runs can reuse the refresh token."""
+    with token_path.open("wb") as f:
+        pickle.dump(creds, f)
+
+
 def get_google_client(
     service: str,
     version: str,
@@ -175,8 +200,7 @@ def get_google_client(
     """Authenticates and returns a Google API client using OAuth2 with token caching."""
     creds: Credentials | None = None
     if token_path.exists():
-        with token_path.open("rb") as f:
-            creds = pickle.load(f)
+        creds = load_pickled_credentials(token_path)
         # Force re-auth if cached token is missing any required scope
         if creds and creds.scopes and not set(scopes).issubset(creds.scopes):
             pr.amber(
@@ -198,8 +222,10 @@ def get_google_client(
                 raise SystemExit(1)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret), scopes)
             creds = flow.run_local_server(port=0)  # type: ignore[assignment]
-        with token_path.open("wb") as f:
-            pickle.dump(creds, f)
+        if creds is None:
+            pr.no("OAuth credentials unavailable — re-authentication failed")
+            raise SystemExit(1)
+        save_pickled_credentials(token_path, creds)
     return build(service, version, credentials=creds)
 
 
@@ -225,13 +251,96 @@ def check_api_probe(youtube: Any) -> tuple[bool, str]:
         return False, f"Connection error: {e}"
 
 
+class TokenRefreshStatus(StrEnum):
+    """Outcome of a forced OAuth refresh-token exchange."""
+
+    REFRESHED = "refreshed"
+    MISSING_FILE = "missing_file"
+    UNREADABLE = "unreadable"
+    NO_REFRESH_TOKEN = "no_refresh_token"
+    REVOKED = "revoked"
+    NETWORK_ERROR = "network_error"
+
+
+@dataclass(frozen=True)
+class TokenRefreshResult:
+    """Result of exchanging a stored refresh token for a new access token."""
+
+    status: TokenRefreshStatus
+    message: str
+    expires: datetime | None = None
+
+    @property
+    def ok(self) -> bool:
+        """True when a token exchange actually happened."""
+        return self.status is TokenRefreshStatus.REFRESHED
+
+
+def refresh_token_file(token_path: Path) -> TokenRefreshResult:
+    """Exchange the refresh token in `token_path` for a new access token.
+
+    The exchange always happens, even if the cached access token is still valid,
+    because Google counts a *token exchange* (or a client config edit) as OAuth
+    client activity — plain API calls with an unexpired access token do not
+    reset the 6-month inactivity clock.
+    """
+    if not token_path.exists():
+        return TokenRefreshResult(
+            TokenRefreshStatus.MISSING_FILE, f"missing file {token_path.name}"
+        )
+    try:
+        creds = load_pickled_credentials(token_path)
+    except (
+        OSError,
+        EOFError,
+        pickle.UnpicklingError,
+        AttributeError,
+        ImportError,
+        TypeError,
+    ) as e:
+        return TokenRefreshResult(
+            TokenRefreshStatus.UNREADABLE,
+            f"cannot read {token_path.name} ({type(e).__name__}: {e})",
+        )
+    if not creds.refresh_token:
+        return TokenRefreshResult(
+            TokenRefreshStatus.NO_REFRESH_TOKEN,
+            f"{token_path.name} has no refresh token — browser sign-in required",
+        )
+    try:
+        creds.refresh(Request())
+    except RefreshError as e:
+        return TokenRefreshResult(
+            TokenRefreshStatus.REVOKED,
+            f"refresh rejected ({e}) — browser sign-in required",
+        )
+    except (TransportError, OSError) as e:
+        return TokenRefreshResult(
+            TokenRefreshStatus.NETWORK_ERROR, f"token endpoint unreachable ({e})"
+        )
+    expiry = creds.expiry
+    try:
+        save_pickled_credentials(token_path, creds)
+    except OSError as e:
+        return TokenRefreshResult(
+            TokenRefreshStatus.UNREADABLE,
+            f"refreshed but could not save {token_path.name} ({e})",
+            expiry,
+        )
+    expiry_text = expiry.strftime("%Y-%m-%d %H:%M UTC") if expiry else "unknown"
+    return TokenRefreshResult(
+        TokenRefreshStatus.REFRESHED,
+        f"token exchange ok — access token valid until {expiry_text}",
+        expiry,
+    )
+
+
 def check_token_local(token_path: Path) -> tuple[bool, str]:
     """Check OAuth token validity from disk with no API call."""
     if not token_path.exists():
         return False, f"Token file missing: {token_path.name}"
     try:
-        with token_path.open("rb") as f:
-            creds: Credentials = pickle.load(f)
+        creds = load_pickled_credentials(token_path)
         if creds.valid:
             expiry = (
                 creds.expiry.strftime("%Y-%m-%d %H:%M UTC")

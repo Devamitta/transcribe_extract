@@ -42,3 +42,5 @@ Drive history comparisons normalize Unicode to NFC, including Pāli diacritics a
 | File | Purpose | Commit? |
 |------|---------|---------|
 | `gdrive_token.json` | Drive Account access token | ⛔ Never |
+
+`gdrive_token.json` belongs to the same OAuth client as the YouTube tokens, so keep the client from being deleted for inactivity by running `uv run python scripts/oauth_keepalive.py` every few months — see [Keeping the OAuth Client Alive](upload-youtube.md#keeping-the-oauth-client-alive).

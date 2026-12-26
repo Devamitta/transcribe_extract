@@ -55,6 +55,24 @@ Each shows a token status line, then asks **"Probe API quota? [y/N]:"** — answ
 
 ---
 
+## Keeping the OAuth Client Alive
+
+Google deletes OAuth clients that stay **inactive for 6 months** ([OAuth 2.0 policies](https://developers.google.com/identity/protocols/oauth2/policies)). Inactivity is measured by **token exchanges** (or edits to the client configuration) — an API call with an unexpired access token does *not* count, because the access token lives for an hour and no token request happens.
+
+A Google warning email ("OAuth clients inactive for at least 5 months") means the deletion clock is running. Run the keep-alive script to reset it:
+
+```fish
+uv run python scripts/oauth_keepalive.py            # exchange all 3 refresh tokens
+uv run python scripts/oauth_keepalive.py --probe    # + 1-unit YouTube API call per YouTube token
+uv run python scripts/oauth_keepalive.py --only gdrive
+```
+
+It forces a token exchange for `youtube_token_en.json`, `youtube_token_ru.json` and `gdrive_token.json`, re-pickles the fresh access token, and exits non-zero when a token needs a new browser sign-in (`invalid_grant` / revoked). Running a real upload stage also refreshes the token and counts as activity — but only if you actually upload at least twice a year, which is why this script exists.
+
+If the client is deleted anyway, it stays restorable in the Cloud Console for 30 days and a restored client keeps its `client_id`, so the three token files keep working. A *new* client means a new `client_id` and a redone browser flow for every token file.
+
+---
+
 ## Files Reference
 
 | File | Purpose | Commit? |
