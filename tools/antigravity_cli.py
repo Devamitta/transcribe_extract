@@ -32,7 +32,7 @@ def get_working_key(model: str = "Gemini 3.8 Flash (Low)") -> bool:
             model=model,
             max_output_tokens=10,
             temperature=0.0,
-            timeout=60,
+            timeout=150,
         )
     except Exception as e:
         print(f"[ERROR] Antigravity CLI model {model} failed: {e}", flush=True)
